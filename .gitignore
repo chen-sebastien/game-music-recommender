@@ -1,0 +1,8 @@
+__pycache__/
+.DS_Store
+*.tmp
+# 個人評分與試玩資料不公開
+data/my/
+data/demo/
+# 20 MB 原始資料集，下載方式見 README
+data/source/

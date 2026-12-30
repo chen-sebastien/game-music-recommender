@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>情境音樂推薦</title>
+<style>
+:root{color-scheme:light;--bg:#f5f6f7;--card:#fff;--ink:#191919;--mute:#666;--line:#dfe1e4;--soft:#eef1f4;--blue:#257de0;--btn:#1b64be;--red:#ec4647;--mid:#a5a8ad;--bad:#b42526}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101113;--card:#191919;--ink:#efefef;--mute:#a3a3a3;--line:#34363a;--soft:#25272b;--blue:#338ced;--btn:#2370cd;--red:#eb6263;--mid:#74777d;--bad:#f08a8b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line)}.wrap{max-width:1040px;margin:auto;padding:0 20px}
+header .wrap{display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap}h1{font-size:18px;margin:14px 0}h2{font-size:20px;margin:0 0 4px}h3{font-size:16px;margin:0 0 6px}
+nav{display:flex;gap:4px}nav button{border:0;background:none;padding:14px 12px;border-bottom:3px solid transparent;border-radius:0}nav button[aria-current=page]{border-color:var(--blue);font-weight:600}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 14px}button:hover:not(:disabled){background:var(--soft)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--btn);border-color:var(--btn);color:#fff}button.main:hover:not(:disabled){filter:brightness(1.1);background:var(--btn)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}input[type=text],input[type=search],select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:100%}
+main{padding-top:24px;padding-bottom:60px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:16px 0}.mute{color:var(--mute);font-size:14px}p{margin:4px 0 12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.demo{background:#fbb315;color:#191919;text-align:center;padding:6px 16px;font-weight:600}.err{color:var(--bad)}
+.stars{display:grid;grid-template-columns:110px repeat(5,minmax(40px,64px));gap:8px;align-items:center;margin:10px 0}.stars button,.mini button{padding:9px 0;text-align:center}
+[aria-pressed=true]{background:var(--btn)!important;color:#fff;border-color:var(--btn)}.mini{display:inline-grid;grid-template-columns:repeat(5,34px);gap:4px}.mini button{padding:3px 0}
+progress{width:100%;height:8px;accent-color:var(--blue)}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500}.num{text-align:right;font-variant-numeric:tabular-nums}.scroll{overflow-x:auto}tr.on{background:var(--soft)}
+td button.link{border:0;padding:0;background:none;text-align:left}td button.link:hover{text-decoration:underline;background:none}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:760px){.grid3,.grid2{grid-template-columns:1fr}.stars{grid-template-columns:repeat(5,1fr)}.stars span{grid-column:1/-1}}
+.song{display:grid;grid-template-columns:28px 1fr auto;gap:4px 12px;padding:12px 8px;border-bottom:1px solid var(--line);align-items:center}.song.on{background:var(--soft)}.song .t{border:0;background:none;padding:0;text-align:left;font-weight:600}
+.player iframe{color-scheme:light;border-radius:12px;display:block}.player{min-height:152px}.mat{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre;overflow-x:auto;background:var(--soft);padding:10px;border-radius:8px;margin:4px 0 12px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--card);font-size:13px;padding:6px 10px;border-radius:6px;max-width:260px;display:none;z-index:9}svg text{fill:var(--mute);font-size:12px}svg .v{fill:var(--ink)}a{color:var(--blue)}.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 5px 0 12px}
+</style></head><body>
+<div id="demo" class="demo" hidden>試玩模式：這裡的評分是模擬的，不能放進報告</div>
+<header><div class="wrap"><h1>情境音樂推薦</h1><nav aria-label="主選單"><button data-tab="rate">評分</button><button data-tab="play">推薦播放</button><button data-tab="stats">分析</button><button data-tab="test">實測</button></nav></div></header>
+<main class="wrap"><div id="playerCard" class="card player"><div id="embed"></div></div><div id="view"></div></main><div id="tip" role="status"></div>
+<script>
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=x=>(x<0?'−':'')+Math.abs(x).toFixed(2),sg=x=>(x<0?'−':'+')+Math.abs(x).toFixed(2),pct=x=>Math.round(x*100)+'%';
+let S,tab='rate',cur=0,ctx='rank',list=[],now=-1,group='',seq=0;
+async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok)throw Error(j.error||'連線失敗');return j}
+const fail=e=>{const p=$('#msg');if(p){p.className='err';p.textContent=e.message==='Failed to fetch'?'連不到系統，請確認終端機裡的程式還在執行。':e.message}};
+/* Spotify 播放器 */
+let ctl,want,lastPos=0,moved=false;
+window.onSpotifyIframeApiReady=A=>A.createController($('#embed'),{uri:want||'spotify:track:'+S0(),width:'100%',height:152},c=>{ctl=c;if(want)c.loadUri(want);c.addListener('playback_update',e=>{const d=e.data;if(tab==='play'&&d.duration&&!moved&&(d.position>=d.duration-400||(d.isPaused&&d.position===0&&lastPos>d.duration-3000))){moved=true;lastPos=0;if(now>=0&&now<list.length-1)playAt(now+1)}else{lastPos=d.position;if(d.position>0&&d.position<d.duration-3000)moved=false}})});
+function S0(){return S?.songs[0]?.track_id||'4uLU6hMCjMI75M1A2tKUQC'}
+function load(id,play){const u='spotify:track:'+id;if(u!==want){want=u;if(ctl)ctl.loadUri(u)}if(play&&ctl)setTimeout(()=>ctl.play(),350)}
+const stars=(v,attr,cls='mini')=>`<span class="${cls}">${[1,2,3,4,5].map(n=>`<button ${attr} data-v="${n}" aria-pressed="${v===n}" aria-label="${n} 分">${n}</button>`).join('')}</span>`;
+const segs=(o,v,k)=>`<div class="seg">${Object.entries(o).map(([a,b])=>`<button data-${k}="${esc(a)}" aria-pressed="${a===v}">${esc(b)}</button>`).join('')}</div>`;
+const done=s=>Object.values(s.ratings).every(Boolean);
+function go(t){tab=t;seq++;$$('nav button').forEach(b=>b.dataset.tab===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));$('#playerCard').hidden=t==='stats'||t==='test';$('#playerCard').style.display=$('#playerCard').hidden?'none':'';({rate:viewRate,play:viewPlay,stats:viewStats,test:viewTest})[t]()}
+$('nav').onclick=e=>{if(e.target.dataset.tab)go(e.target.dataset.tab)};
+
+/* ---- 評分 ---- */
+function viewRate(){const s=S.songs[cur],n=S.songs.filter(done).length;load(s.track_id);
+$('#view').innerHTML=`<div class="card"><div class="row between"><div><h2>${esc(s.track_name)}</h2><p class="mute">${esc(s.artist)}</p></div><span class="mute">第 ${cur+1} / ${S.songs.length} 首</span></div>
+<p>想像你正在這個情境裡，有多想聽這首歌？<span class="mute">1 完全不想，3 可以接受，5 非常想</span></p>
+${Object.entries(S.contexts).map(([k,v])=>`<div class="stars"><span>${v}</span>${[1,2,3,4,5].map(n=>`<button data-c="${k}" data-v="${n}" aria-pressed="${s.ratings[k]===n}" aria-label="${v} ${n} 分">${n}</button>`).join('')}</div>`).join('')}
+<div class="row"><span class="mute">以前聽過嗎？</span><button data-h="yes" aria-pressed="${s.heard==='yes'}">聽過</button><button data-h="no" aria-pressed="${s.heard==='no'}">沒聽過</button></div>
+<p id="msg" class="mute" style="margin-top:12px">評分會自動儲存。也可以直接按鍵盤 1–5，依序填入三個情境。</p>
+<div class="row between"><button id="prev" ${cur?'':'disabled'}>上一首</button><button id="next" class="main" ${cur<S.songs.length-1?'':'disabled'}>下一首</button></div></div>
+<div class="card"><div class="row between"><h3>已完成 ${n} / ${S.songs.length} 首</h3><a href="/export/ratings.csv">匯出評分 CSV</a></div><progress value="${n}" max="${S.songs.length}"></progress>
+<div class="scroll"><table><thead><tr><th>歌曲</th>${Object.values(S.contexts).map(c=>`<th class="num">${c}</th>`).join('')}</tr></thead><tbody>${S.songs.map((x,i)=>`<tr class="${i===cur?'on':''}"><td><button class="link" data-i="${i}">${esc(x.track_name)}<br><span class="mute">${esc(x.artist)}</span></button></td>${Object.values(x.ratings).map(v=>`<td class="num">${v??'—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+<div class="card"><h3>加入其他歌曲來評分</h3><p class="mute">從資料集的 8 萬多首裡找。資料集約停在 2022 年，新歌可能沒有。</p><input type="search" id="q" placeholder="歌名或歌手" aria-label="搜尋歌名或歌手"><div id="hits"></div></div>`;
+$('#prev').onclick=()=>{cur--;viewRate()};$('#next').onclick=()=>{cur++;viewRate()};
+$$('[data-i]').forEach(b=>b.onclick=()=>{cur=+b.dataset.i;viewRate();scrollTo(0,0)});
+$$('[data-c]').forEach(b=>b.onclick=()=>rate(b.dataset.c,+b.dataset.v));
+$$('[data-h]').forEach(b=>b.onclick=async()=>{try{await api('rate',{track_id:s.track_id,heard:b.dataset.h});s.heard=b.dataset.h;if(tab==='rate')viewRate()}catch(e){fail(e)}});
+let t;$('#q').oninput=e=>{clearTimeout(t);t=setTimeout(async()=>{const v=e.target.value,r=v.trim()?await api('search?q='+encodeURIComponent(v)).catch(()=>[]):[];if($('#q')?.value!==v)return;
+$('#hits').innerHTML=v.trim()&&!r.length?'<p class="mute">找不到。可以試試歌手的英文名，例如 Jay Chou。</p>':r.map(x=>`<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--line)"><span>${esc(x.track_name)} <span class="mute">${esc(x.artist)}</span></span><button data-add="${x.track_id}" ${x.added?'disabled':''}>${x.added?'已加入':'加入'}</button></div>`).join('');
+$$('[data-add]').forEach(b=>b.onclick=async()=>{S=await api('songs',{track_id:b.dataset.add});cur=S.songs.findIndex(x=>x.track_id===b.dataset.add);viewRate();scrollTo(0,0)})},250)}}
+async function rate(c,v){const s=S.songs[cur];try{await api('rate',{track_id:s.track_id,context:c,value:v});s.ratings[c]=v;if(tab==='rate')viewRate()}catch(e){fail(e)}}
+let busy=false;addEventListener('keydown',async e=>{if(tab!=='rate'||busy||e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='INPUT'||!/^[1-5]$/.test(e.key))return;const s=S.songs[cur],c=Object.keys(s.ratings).find(k=>!s.ratings[k]);if(c){busy=true;await rate(c,+e.key);busy=false}});
+
+/* ---- 推薦播放 ---- */
+function viewPlay(){$('#view').innerHTML=`<div class="card"><h2>現在要做什麼？</h2><div class="row" style="margin:12px 0">${segs(S.contexts,ctx,'x')}</div>
+<div class="row"><label>曲風範圍 <select id="g"><option value="">全部</option>${S.groups.map(g=>`<option ${g===group?'selected':''}>${g}</option>`).join('')}</select></label><button id="make" class="main">產生 10 首歌單</button></div><p id="msg" class="mute" style="margin:12px 0 0">${list.length?'':`從 ${S.pool} 首候選歌裡挑選，最近播過的 20 首會跳過。`}</p></div><div id="list"></div>`;
+$$('[data-x]').forEach(b=>b.onclick=()=>{ctx=b.dataset.x;list=[];now=-1;viewPlay()});$('#g').onchange=e=>group=e.target.value;$('#make').onclick=make;draw()}
+async function make(){const my=++seq;$('#make').disabled=true;try{const r=await api('recommend',{context:ctx,group});if(my!==seq)return;list=r.songs;now=-1;viewPlay();$('#msg').textContent=`根據你的 ${r.n} 筆評分計算。點歌名開始播放，播完會自動接下一首。`;if(list.length)load(list[0].track_id)}catch(e){if(my===seq){$('#make').disabled=false;fail(e)}}}
+function draw(){const el=$('#list');if(!el||!list.length)return;el.innerHTML=`<div class="card">${list.map((s,i)=>`<div class="song ${i===now?'on':''}"><span class="mute">${i+1}</span><div><button class="t" data-p="${i}">${esc(s.track_name)}</button> <span class="mute">${esc(s.artist)}</span><br><span class="mute">預測 ${s.score.toFixed(1)} 分${s.why.length?'，因為 '+s.why.map(w=>`${w.name}${w.high?'較高':'較低'} ${sg(w.value)}`).join('、'):''}</span></div><div>${stars(s.mine,`data-s="${i}"`)}</div></div>`).join('')}<p class="mute" style="margin:12px 0 0">聽過後在右側打 1–5 分，下次產生歌單時就會用新的評分重新計算。沒登入 Spotify 時可能只能聽片段。</p></div>`;
+$$('[data-p]').forEach(b=>b.onclick=()=>playAt(+b.dataset.p));
+$$('[data-s]').forEach(b=>b.onclick=async()=>{const s=list[b.dataset.s],v=+b.dataset.v;try{await api('feedback',{track_id:s.track_id,context:ctx,value:v,predicted:s.score});s.mine=v;draw()}catch(e){fail(e)}})}
+function playAt(i){now=i;load(list[i].track_id,true);api('play',{track_id:list[i].track_id,context:ctx}).catch(fail);draw()}
+
+/* ---- 分析 ---- */
+const mat=(M,d=3)=>`<div class="mat">${M.map(r=>'[ '+r.map(x=>(+x).toFixed(d).padStart(d+5)).join(' ')+' ]').join('\n')}</div>`;
+function bars(w){const m=Math.max(.5,...Object.values(w).flat().map(Math.abs));return x=>{const W=300,mid=165,k=88/m;return `<svg viewBox="0 0 ${W} 172" width="100%" role="img" aria-label="特徵權重">${x.map((v,i)=>{const y=i*28+6,l=Math.max(1,Math.abs(v)*k),r=Math.min(4,l),p=v>=0?`M${mid} ${y}h${l-r}q${r} 0 ${r} ${r}v${16-2*r}q0 ${r} ${-r} ${r}h${r-l}z`:`M${mid} ${y}h${r-l}q${-r} 0 ${-r} ${r}v${16-2*r}q0 ${r} ${r} ${r}h${l-r}z`;return `<g data-tip="${S.features[i]}：${sg(v)}"><rect x="0" y="${y-6}" width="${W}" height="28" fill="transparent"/><text x="0" y="${y+12}">${S.features[i]}</text><path d="${p}" fill="var(--${v>=0?'blue':'red'})"/><text class="v" x="${v>=0?mid+l+5:mid-l-5}" y="${y+12}" text-anchor="${v>=0?'start':'end'}">${sg(v)}</text></g>`}).join('')}<line x1="${mid}" x2="${mid}" y1="0" y2="170" stroke="var(--mid)"/></svg>`}}
+const tone=r=>r>=4?'blue':r===3?'mid':'red';
+function scatter(a){const P=a.map.points,X=P.map(p=>p[0]),Y=P.map(p=>p[1]),r=(v,A,lo,hi)=>lo+(v-Math.min(...A))/((Math.max(...A)-Math.min(...A))||1)*(hi-lo);
+return `<svg viewBox="0 0 640 400" width="100%" role="img" aria-label="歌曲地圖"><line x1="30" x2="620" y1="370" y2="370" stroke="var(--line)"/><line x1="30" x2="30" y1="15" y2="370" stroke="var(--line)"/><text x="620" y="390" text-anchor="end">第一主成分（解釋 ${pct(a.map.share[0])}）</text><text x="36" y="20">第二主成分（解釋 ${pct(a.map.share[1])}）</text>${P.map((p,i)=>{const s=a.songs[i],x=r(p[0],X,45,605),y=r(p[1],Y,355,35);return `<g data-tip="${esc(s.name)}｜${esc(s.artist)}｜${s.rating} 分"><circle cx="${x}" cy="${y}" r="14" fill="transparent"/><circle cx="${x}" cy="${y}" r="6" fill="var(--${tone(s.rating)})" stroke="var(--card)" stroke-width="2"/></g>`}).join('')}</svg>`}
+async function viewStats(){const my=++seq,head=`<div class="row between"><h2>分析</h2>${segs(S.contexts,ctx,'x')}</div>`,bind=()=>$$('[data-x]').forEach(b=>b.onclick=()=>{ctx=b.dataset.x;list=[];now=-1;viewStats()});
+$('#view').innerHTML=head+'<p id="msg" class="mute">計算中…</p>';bind();let a;try{a=await api('analysis?context='+ctx)}catch(e){if(my===seq)fail(e);return}if(my!==seq)return;
+const C=S.contexts,W=a.weights,bar=bars(Object.fromEntries(Object.entries(W).map(([k,v])=>[k,v.w]))),E=a.example,ax=v=>v.map((x,i)=>[Math.abs(x),x,i]).sort((p,q)=>q[0]-p[0]).slice(0,3).map(t=>`${S.features[t[2]]} ${sg(t[1])}`).join('、');
+$('#view').innerHTML=head+`<div class="card"><h3>推得準不準：${C[ctx]}</h3><p class="mute">用 ${a.n} 首評分做 5 折交叉驗證，重複 5 次。每首歌都由沒看過它的模型來預測。</p><div class="scroll"><table><thead><tr><th>方法</th><th class="num">平均誤差（分，越低越好）</th><th class="num">預測前 ${a.eval.top} 名中，你給 4 分以上的比例</th></tr></thead><tbody>${a.eval.rows.map(r=>`<tr><td>${r.name}${r.name==='平均分'?' <span class="mute">（等同隨機挑）</span>':''}</td><td class="num">${f2(r.mae)}</td><td class="num">${pct(r.hit)}</td></tr>`).join('')}</tbody></table></div></div>
+<div class="card"><h3>各情境的特徵權重</h3><p class="mute">藍色向右代表數值越高越喜歡，紅色向左代表越低越喜歡。</p><div class="grid3">${Object.entries(W).map(([k,v])=>`<div><strong>${C[k]}</strong><p class="mute">平均 ${f2(v.base)} 分，λ = ${v.lam}</p>${bar(v.w)}</div>`).join('')}</div>${a.pairs.length?`<p class="mute">權重向量的餘弦相似度：${a.pairs.map(p=>`${C[p.a]}與${C[p.b]} ${f2(p.cos)}`).join('；')}。越接近 1，代表兩個情境的偏好越像。</p>`:''}</div>
+<div class="card"><h3>歌曲地圖</h3><p class="mute">把 6 個特徵的相關矩陣正交對角化，投影到特徵值最大的兩個方向。位置越近，歌曲越像。</p><p class="mute key">${C[ctx]}評分<i style="background:var(--blue)"></i>4–5 分<i style="background:var(--mid)"></i>3 分<i style="background:var(--red)"></i>1–2 分</p>${scatter(a)}<p class="mute">第一主成分主要由 ${ax(a.map.axes[0])} 組成。<br>第二主成分主要由 ${ax(a.map.axes[1])} 組成。<br>特徵值：${a.map.eigenvalues.map(f2).join('、')}</p></div>
+<div class="card"><h3>特徵相關矩陣</h3><p class="mute">接近 1 或 −1 代表兩個特徵的資訊重複。</p><div class="scroll"><table><thead><tr><th></th>${S.features.map(x=>`<th class="num">${x}</th>`).join('')}</tr></thead><tbody>${a.map.corr.map((r,i)=>`<tr><th>${S.features[i]}</th>${r.map((v,j)=>`<td class="num" ${i!==j&&Math.abs(v)>=.6?'style="font-weight:700"':''}>${f2(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+<div class="card"><details><summary><strong>手算範例：前 5 首歌、只用速度和能量</strong></summary><p class="mute" style="margin-top:10px">可以照著算一次，寫進報告。正式模型用全部歌曲和 6 個特徵。</p>
+<div class="scroll"><table><thead><tr><th>歌曲</th><th class="num">速度</th><th class="num">能量</th><th class="num">評分</th></tr></thead><tbody>${E.songs.map((s,i)=>`<tr><td>${esc(s.name)}</td><td class="num">${E.V[i][0].toFixed(1)}</td><td class="num">${E.V[i][1].toFixed(3)}</td><td class="num">${E.r[i]}</td></tr>`).join('')}</tbody></table></div>
+<p style="margin-top:12px">1. 標準化得到 X（平均 ${E.mean.map(x=>x.toFixed(3)).join('、')}；標準差 ${E.sd.map(x=>x.toFixed(3)).join('、')}）</p>${mat(E.X)}<p>2. 計算 XᵀX</p>${mat(E.XtX)}<p>3. 計算 Xᵀ(r − 平均 ${f2(E.base)})</p>${mat(E.Xty.map(x=>[x]))}<p>4. 用高斯消去法解 (XᵀX + ${E.lam}·I)w = Xᵀ(r − 平均)</p>${E.steps.map(s=>`<span class="mute">${esc(s.text)}</span>${mat(s.matrix)}`).join('')}<p>5. 回代得到 w = (${E.w.map(x=>x.toFixed(4)).join(', ')})</p></details></div>
+<div class="card"><details><summary><strong>每首歌的實際評分與預測</strong></summary><div class="scroll"><table><thead><tr><th>歌曲</th><th class="num">實際</th><th class="num">預測</th><th class="num">誤差</th></tr></thead><tbody>${[...a.songs].sort((p,q)=>Math.abs(q.pred-q.rating)-Math.abs(p.pred-p.rating)).map(s=>`<tr><td>${esc(s.name)} <span class="mute">${esc(s.artist)}</span></td><td class="num">${s.rating}</td><td class="num">${f2(s.pred)}</td><td class="num">${f2(Math.abs(s.pred-s.rating))}</td></tr>`).join('')}</tbody></table></div></details></div>
+<div class="card"><h3>匯出報告用資料</h3><p><a href="/export/ratings.csv">原始評分</a>　<a href="/export/features.csv">歌曲特徵</a>　<a href="/export/feedback.csv">推薦後回饋</a>　<a href="/export/rerate.csv">重評紀錄</a>　<a href="/export/blind.csv">盲測結果</a></p></div>`;bind()}
+document.addEventListener('mousemove',e=>{const g=e.target.closest?.('[data-tip]'),t=$('#tip');if(!g){t.style.display='none';return}t.textContent=g.dataset.tip;t.style.display='block';t.style.left=Math.min(e.clientX+12,innerWidth-t.offsetWidth-8)+'px';t.style.top=Math.min(e.clientY+14,innerHeight-t.offsetHeight-8)+'px'});
+
+/* ---- 實測 ---- */
+const yt=t=>`https://music.youtube.com/search?q=${encodeURIComponent(t)}`;
+async function viewTest(){const my=++seq;$('#view').innerHTML='<p id="msg" class="mute">載入中…</p>';let b,r;try{[b,r]=await Promise.all([api('blind?context='+ctx),api('rerate')])}catch(e){if(my===seq)fail(e);return}if(my!==seq)return;const C=S.contexts;
+$('#view').innerHTML=`<div class="row between"><h2>實測</h2>${segs(C,ctx,'x')}</div><p id="msg" class="mute"></p>
+<div class="card"><h3>盲測：${C[ctx]}</h3><p class="mute">把本系統、YouTube Music 和隨機挑的各 5 首混在一起評分，15 首都評完才公布來源。最好請朋友幫你填 YouTube Music 的歌，你才不會認出來。</p>
+${b.items.length?`<div class="scroll"><table><thead><tr><th>歌曲</th><th>評分</th>${b.done?'<th>來源</th>':''}</tr></thead><tbody>${b.items.map((x,i)=>`<tr><td><a href="${yt(x.title)}" target="_blank" rel="noopener">${esc(x.title)}</a></td><td>${b.done?x.rating:stars(x.rating,`data-b="${i}"`)}</td>${b.done?`<td>${x.source}</td>`:''}</tr>`).join('')}</tbody></table></div>`:''}
+${b.done?`<h3 style="margin-top:20px">結果</h3><table><thead><tr><th>來源</th><th class="num">平均分</th><th class="num">4 分以上</th></tr></thead><tbody>${b.summary.map(x=>`<tr><td>${x.source}</td><td class="num">${f2(x.mean)}</td><td class="num">${pct(x.hit)}</td></tr>`).join('')}</tbody></table><p class="mute">每個來源只有 5 首，差距不大時不能說誰比較準。</p>`:''}
+${!b.items.length||b.done?`<form id="bf" style="margin-top:16px"><strong>${b.done?'再做一輪':'開始一輪'}</strong><p class="mute">在 YouTube Music 搜尋「${C[ctx]}」相關歌單，填入最前面 5 首。</p>${[1,2,3,4,5].map(n=>`<p><input type="text" style="width:min(100%,440px)" aria-label="YouTube Music 第 ${n} 首" placeholder="第 ${n} 首：歌名 - 歌手"></p>`).join('')}<button class="main">混合歌曲並開始</button></form>`:''}</div>
+<div class="card"><h3>重評：你的評分穩定嗎？</h3><p class="mute">第一次評分至少隔兩天後再做。系統的誤差很難比你自己前後兩次的差距更小。</p>
+${r.songs.length?`${r.mae!==null?`<p>目前 ${r.count} 筆重評，平均相差 <strong>${f2(r.mae)}</strong> 分。</p>`:''}<div class="scroll"><table><thead><tr><th>歌曲</th>${Object.values(C).map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${r.songs.map(s=>`<tr><td>${esc(s.track_name)}<br><span class="mute">${esc(s.artist)}</span></td>${Object.keys(C).map(c=>`<td>${stars(s.ratings[c],`data-r="${s.track_id}" data-c="${c}"`)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:'<p>至少有 10 首評完三個情境後，這裡會抽出 10 首讓你重評。</p>'}</div>`;
+$$('[data-x]').forEach(e=>e.onclick=()=>{ctx=e.dataset.x;list=[];now=-1;viewTest()});
+const act=(p,d)=>api(p,d).then(()=>{if(tab==='test')viewTest()}).catch(fail);
+$$('[data-b]').forEach(e=>e.onclick=()=>act('blind/rate',{context:ctx,index:+e.dataset.b,value:+e.dataset.v}));
+$$('[data-r]').forEach(e=>e.onclick=()=>act('rerate',{context:e.dataset.c,track_id:e.dataset.r,value:+e.dataset.v}));
+if($('#bf'))$('#bf').onsubmit=e=>{e.preventDefault();act('blind/start',{context:ctx,titles:$$('#bf input').map(i=>i.value)}).then(()=>scrollTo(0,0))}}
+
+api('state').then(s=>{S=s;$('#demo').hidden=!s.demo;const i=s.songs.findIndex(x=>!done(x));cur=i<0?0:i;const j=document.createElement('script');j.src='https://open.spotify.com/embed/iframe-api/v1';j.async=true;document.body.append(j);go('rate')}).catch(e=>{$('#view').innerHTML='<p id="msg"></p>';fail(e)});
+</script></body></html>
