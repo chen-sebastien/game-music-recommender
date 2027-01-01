@@ -6,6 +6,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 from http.server import ThreadingHTTPServer
 
 import app
@@ -76,6 +77,23 @@ class Flow(unittest.TestCase):
         out = self.s.rerate({"track_id": ids[3], "context": "rank", "value": 5 if old < 3 else 1})
         self.assertEqual({x["track_id"] for x in out["songs"]}, set(ids))
         self.assertEqual(out["mae"], abs(old - (5 if old < 3 else 1)))
+
+    def test_significance_cache(self):
+        self.s.simulate()
+        with mock.patch.object(app.significance, "ROUNDS", 19):
+            self.assertFalse(self.s.significance_state()["ready"])
+            keys = {c: self.s.significance_key(c) for c in app.CONTEXTS}
+            fake = {c: {"key": k, "p": .01, "p_hit": .04, "gain": .2, "hit_gain": .1, "null": [0], "rounds": 19, "n": 40}
+                    for c, k in keys.items()}
+            app.replace_file(self.s.dir / "significance.json", lambda f: json.dump(fake, f))
+            s = self.s.significance_state()
+            self.assertTrue(s["ready"])
+            self.assertAlmostEqual(s["results"]["rank"]["p_holm"], .03)
+            x = self.s.rows("ratings")[0]
+            self.s.rate({"track_id": x["track_id"], "context": "rank", "value": 6 - int(x["rank"]) if x["rank"] != "3" else 1})
+            s = self.s.significance_state()                 # 改了評分，舊結果就失效
+            self.assertFalse(s["ready"])
+            self.assertNotIn("rank", s["results"])
 
     def test_http_guard(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), None)

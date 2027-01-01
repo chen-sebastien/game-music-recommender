@@ -4,6 +4,8 @@
 只需要 Python 3，不需安裝套件。只有這台電腦能連線。
 """
 import argparse
+import concurrent.futures
+import contextlib
 import csv
 import datetime
 import hashlib
@@ -17,6 +19,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import model
+import significance
 from linalg import cosine
 
 ROOT = pathlib.Path(__file__).parent
@@ -30,6 +33,7 @@ LOG_COLS = {
 }
 RECENT = 20          # 最近播過的這麼多首不再推薦
 LOCK = threading.Lock()
+TEST_LOCK = threading.Lock()       # 同時只跑一次顯著性檢定
 
 
 class UserError(Exception):
@@ -202,6 +206,38 @@ class Store:
         return {"n": len(ids), "eval": ev, "weights": weights, "pairs": pairs, "songs": songs,
                 "map": model.song_map(V), "example": {**model.worked_example(V, r), "songs": songs[:5]}}
 
+    def significance_key(self, ctx):
+        """評分或特徵有變動時，舊的檢定結果就失效"""
+        ids, V, r = self.training(ctx)
+        return hashlib.sha256(json.dumps([ids, V, r, significance.ROUNDS]).encode()).hexdigest()
+
+    def significance_state(self):
+        p = self.dir / "significance.json"
+        saved = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        out = {c: saved[c] for c in CONTEXTS if c in saved and saved[c]["key"] == self.significance_key(c)}
+        need = [c for c in CONTEXTS if len(self.training(c)[0]) >= model.MIN_RATINGS]
+        for k in ("p", "p_hit"):
+            for c, v in zip(out, significance.holm([x[k] for x in out.values()])):
+                out[c][k + "_holm"] = v
+        return {"results": out, "ready": bool(need) and set(out) == set(need)}
+
+    def significance_run(self, q):
+        """要算十幾秒，所以只在讀寫檔案時才鎖住，計算時其他頁面照常能用"""
+        with TEST_LOCK:
+            with LOCK:
+                if self.significance_state()["ready"]:
+                    return self.significance_state()
+                jobs = {c: (self.significance_key(c), *self.training(c)[1:]) for c in CONTEXTS}
+            jobs = {c: j for c, j in jobs.items() if len(j[2]) >= model.MIN_RATINGS}
+            if not jobs:
+                raise UserError(f"至少要有一個情境評完 {model.MIN_RATINGS} 首，才能做檢定。")
+            with concurrent.futures.ProcessPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as ex:
+                runs = {c: ex.submit(significance.permutation_test, V, r) for c, (_, V, r) in jobs.items()}
+                done = {c: {**f.result(), "key": jobs[c][0], "time": now()} for c, f in runs.items()}
+            with LOCK:
+                replace_file(self.dir / "significance.json", lambda f: json.dump(done, f))
+                return self.significance_state()
+
     def rerate_state(self):
         """固定抽 10 首已評完的歌重評，不顯示原本分數"""
         full = [r for r in self.rows("ratings") if all(r[c] for c in CONTEXTS)]
@@ -318,7 +354,8 @@ class Store:
 def make_handler(store, port):
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     posts = {"rate": store.rate, "songs": store.add_song, "recommend": store.recommend, "play": store.play,
-             "feedback": store.feedback, "rerate": store.rerate, "blind/start": store.blind_start, "blind/rate": store.blind_rate}
+             "feedback": store.feedback, "rerate": store.rerate, "blind/start": store.blind_start, "blind/rate": store.blind_rate,
+             "significance": store.significance_run}
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, body, kind="application/json; charset=utf-8", status=200, extra=()):
@@ -330,11 +367,11 @@ def make_handler(store, port):
             self.end_headers()
             self.wfile.write(body)
 
-        def run(self, fn):
+        def run(self, fn, lock=LOCK):
             if self.headers.get("Host") not in hosts:
                 return self.send({"error": "拒絕連線"}, status=403)
             try:
-                with LOCK:
+                with lock:
                     out = fn()
                 self.send(out)
             except UserError as e:
@@ -357,6 +394,7 @@ def make_handler(store, port):
                     return self.send(body, "text/csv; charset=utf-8", extra=[("Content-Disposition", f'attachment; filename="{fn}"')])
             gets = {"/api/state": store.state, "/api/search": lambda: store.search(q.get("q", "")),
                     "/api/analysis": lambda: store.analysis(store.ctx(q)), "/api/rerate": store.rerate_state,
+                    "/api/significance": store.significance_state,
                     "/api/blind": lambda: store.blind_state(store.ctx(q))}
             if url.path in gets:
                 return self.run(gets[url.path])
@@ -374,7 +412,7 @@ def make_handler(store, port):
                 if not isinstance(q, dict):
                     raise ValueError
                 return fn(q)
-            self.run(go)
+            self.run(go, contextlib.nullcontext() if fn == store.significance_run else LOCK)
 
         def log_message(self, fmt, *args):
             if args and str(args[1:2]).find("20") < 0:

@@ -30,6 +30,7 @@ python3 app.py
 | 預測 | 平均 + 歌曲向量與 w 的內積 | 5.1 |
 | 對照方法 | 餘弦相似度加權 | 5.1 |
 | 歌曲地圖 | 相關矩陣正交對角化，取最大的兩個特徵值方向 | 7.3 |
+| 顯著性 | 評分隨機打亂 999 次的置換檢定，三個情境用 Holm 法校正 | 課外 |
 | 驗證 | 5 折交叉驗證重複 5 次，λ 只在訓練資料裡選 | 課外 |
 
 分析頁只用 40 首（加上你自行加入）的原始評分，不混入推薦後的回饋，因為回饋的歌是系統挑的，會讓結果偏高。
@@ -54,6 +55,6 @@ python3 app.py
 - 線性模型假設特徵越高（或越低）越好，無法表達「中等最好」。
 
 ## 檔案
-`linalg.py` 線性代數運算｜`model.py` 推薦模型｜`app.py` 系統｜`static/index.html` 介面｜`prepare_data.py` 整理資料
-`test_model.py` 與 NumPy 核對（需安裝 NumPy）｜`test_app.py` 系統流程測試
+`linalg.py` 線性代數運算｜`model.py` 推薦模型｜`significance.py` 顯著性檢定｜`app.py` 系統｜`static/index.html` 介面｜`prepare_data.py` 整理資料
+`test_model.py` 與 NumPy 核對（需安裝 NumPy）｜`test_app.py` 系統流程測試｜`test_significance.py` 顯著性檢定測試
 `data/my/` 你的評分（不會上傳到 GitHub，請備份）｜`data/demo/` 模擬資料
